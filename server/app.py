@@ -1,6 +1,7 @@
 from agent.latency import measure_ping
 from flask import Flask, jsonify
 from agent.network import get_network_interfaces
+from diagnostics.connectivity import check_dns, check_tcp, check_https
 
 app = Flask(__name__)
 
@@ -56,6 +57,41 @@ def latency():
     return jsonify({
         "status": "ok",
         "results": results
+    })
+
+
+@app.get("/api/connectivity")
+def connectivity():
+    domain = "example.com"
+
+    # 1. DNS 검사
+    dns_result = check_dns(domain)
+
+    tcp_result = None
+    https_result = None
+
+    # 2. DNS 성공 시 TCP 검사
+    if dns_result["status"] == "success":
+        ip = dns_result["resolved_ips"][0]
+
+        tcp_result = check_tcp(
+            ip,
+            port=443,
+            timeout=3
+        )
+
+        # 3. HTTPS 검사는 별도 연결로 수행
+        https_result = check_https(
+            domain,
+            timeout=5
+        )
+
+    return jsonify({
+        "status": "ok",
+        "domain": domain,
+        "dns": dns_result,
+        "tcp": tcp_result,
+        "https": https_result
     })
 
 

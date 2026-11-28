@@ -3,9 +3,21 @@ from flask import Flask, jsonify
 from agent.network import get_network_interfaces
 from diagnostics.connectivity import check_dns, check_tcp, check_https
 from agent.packet_capture import capture_packets
+from pathlib import Path
+from flask import send_from_directory
 
 app = Flask(__name__)
 
+@app.get("/dashboard")
+def dashboard():
+    frontend_dir = (
+        Path(__file__).resolve().parent.parent / "frontend"
+    )
+
+    return send_from_directory(
+        frontend_dir,
+        "index.html"
+    )
 
 @app.route("/")
 def home():

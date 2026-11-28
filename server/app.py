@@ -2,6 +2,7 @@ from agent.latency import measure_ping
 from flask import Flask, jsonify
 from agent.network import get_network_interfaces
 from diagnostics.connectivity import check_dns, check_tcp, check_https
+from agent.packet_capture import capture_packets
 
 app = Flask(__name__)
 
@@ -93,6 +94,26 @@ def connectivity():
         "tcp": tcp_result,
         "https": https_result
     })
+
+
+@app.get("/api/packets")
+def packets():
+    try:
+        result = capture_packets(duration=10)
+
+        return jsonify({
+            "status": "ok",
+            "capture": result
+        })
+
+    except Exception as exc:
+        app.logger.exception("Packet capture failed")
+
+        return jsonify({
+            "status": "error",
+            "message": "패킷 수집 중 오류가 발생했습니다.",
+            "error_type": type(exc).__name__
+        }), 500
 
 
 if __name__ == "__main__":

@@ -81,6 +81,85 @@
     color: #fb7185;
 }
 
+.trace-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.trace-button {
+    background: #0284c7;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    cursor: pointer;
+}
+
+.trace-button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.trace-path {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.trace-hop {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 14px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-left: 4px solid #34d399;
+    border-radius: 8px;
+}
+
+.trace-hop.no-reply {
+    border-left-color: #64748b;
+}
+
+.trace-index {
+    color: #94a3b8;
+    min-width: 50px;
+}
+
+.trace-ip {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.trace-rtt {
+    color: #38bdf8;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.trace-analysis {
+    margin-top: 20px;
+    padding: 16px;
+    background: #0b1220;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    color: #cbd5e1;
+    line-height: 1.7;
+}
+
+.trace-analysis p {
+    margin: 8px 0;
+}
+
+.trace-analysis strong {
+    color: #38bdf8;
+}
+
+
     </style>
 </head>
 <body>
@@ -157,6 +236,32 @@
     <div class="detail" id="https-detail">
         example.com
     </div>
+
+<div class="card chart-card">
+    <div class="trace-header">
+        <h3>Network Path - 1.1.1.1</h3>
+
+        <button
+            id="trace-refresh"
+            class="trace-button"
+            type="button"
+        >
+            Refresh Route
+        </button>
+    </div>
+
+    <p class="detail" id="trace-summary">
+        Waiting for traceroute...
+    </p>
+
+    <div class="trace-path" id="trace-path"></div>
+
+<div class="trace-analysis" id="trace-analysis">
+    Waiting for route analysis...
+</div>
+
+</div>
+
 </div>
 
     </div>
@@ -548,6 +653,117 @@ async function loadConnectivityStatus() {
     }
 }
 
+async function loadTraceroute() {
+    const analysisElement =
+    document.getElementById("trace-analysis");
+    const pathElement =
+        document.getElementById("trace-path");
+
+    const summaryElement =
+        document.getElementById("trace-summary");
+
+    const refreshButton =
+        document.getElementById("trace-refresh");
+
+    refreshButton.disabled = true;
+    summaryElement.textContent = "Tracing network route...";
+    analysisElement.textContent = "Analyzing network route...";
+
+    try {
+        const response = await fetch(
+            "/api/traceroute",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("Traceroute API failed");
+        }
+
+        const data = await response.json();
+
+        if (data.status !== "ok" || !data.trace) {
+            throw new Error("Traceroute data unavailable");
+        }
+
+        const trace = data.trace;
+
+        // 기존 경로 제거
+        pathElement.replaceChildren();
+
+        trace.hops.forEach(hop => {
+            const row = document.createElement("div");
+
+            row.className = hop.status === "responded"
+                ? "trace-hop"
+                : "trace-hop no-reply";
+
+            const index = document.createElement("span");
+            index.className = "trace-index";
+            index.textContent = `Hop ${hop.hop}`;
+
+            const ip = document.createElement("span");
+            ip.className = "trace-ip";
+            ip.textContent = hop.ip ?? "No response";
+
+            const rtt = document.createElement("span");
+            rtt.className = "trace-rtt";
+            rtt.textContent = hop.avg_rtt_ms !== null
+                ? `${hop.avg_rtt_ms.toFixed(2)} ms`
+                : "--";
+
+            row.append(index, ip, rtt);
+            pathElement.appendChild(row);
+        });
+
+        const resultText = trace.destination_reached
+            ? "Destination reached"
+            : "Destination not reached";
+
+        summaryElement.textContent =
+            `${trace.total_hops} hops · ${resultText}`;
+        
+// 자동 경로 진단 결과 표시
+const analysis = data.analysis;
+
+analysisElement.replaceChildren();
+
+if (analysis) {
+    const heading = document.createElement("strong");
+    heading.textContent = "Route Diagnosis";
+
+    analysisElement.appendChild(heading);
+
+    const summary = document.createElement("p");
+
+    summary.textContent =
+        `Status: ${analysis.route_status} · ` +
+        `Visibility: ${analysis.visibility} · ` +
+        `Responded: ${analysis.responded_hops} · ` +
+        `No Reply: ${analysis.no_reply_hops}`;
+
+    analysisElement.appendChild(summary);
+
+    // Python에서 생성한 진단 메시지
+    analysis.messages.forEach(message => {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = message;
+
+        analysisElement.appendChild(paragraph);
+    });
+}
+
+
+    } catch (error) {
+        console.error("Traceroute error:", error);
+        summaryElement.textContent =
+            "Failed to load network path";
+        analysisElement.textContent =
+    "경로 진단 결과를 불러오지 못했습니다.";
+    } finally {
+        refreshButton.disabled = false;
+    }
+}
+
 
 loadNetworkStatus();
 loadPacketStatus();
@@ -576,6 +792,14 @@ loadConnectivityStatus();
 
 // 30초마다 DNS, TCP, HTTPS 상태 재검사
 setInterval(loadConnectivityStatus, 30000);
+
+// 페이지를 열 때 경로 측정
+loadTraceroute();
+
+// 버튼 클릭 시 경로 다시 측정
+document.getElementById("trace-refresh")
+    .addEventListener("click", loadTraceroute);
+
 </script>
 
 </body>

@@ -6,6 +6,8 @@ from agent.packet_capture import capture_packets
 from pathlib import Path
 from flask import send_from_directory
 from agent.live_capture import get_latest_capture
+from diagnostics.traceroute import run_traceroute
+from analyzer.route_analysis import analyze_route
 
 app = Flask(__name__)
 
@@ -132,6 +134,32 @@ def packets():
 @app.get("/api/packets/latest")
 def latest_packets():
     return jsonify(get_latest_capture())
+
+
+@app.get("/api/traceroute")
+def traceroute():
+    try:
+        result = run_traceroute(
+            host="1.1.1.1",
+            max_hops=12
+        )
+        analysis = analyze_route(result)
+        
+        return jsonify({
+            "status": "ok",
+            "trace": result,
+            "analysis": analysis
+        })
+
+
+    except Exception as exc:
+        app.logger.exception("Traceroute failed")
+
+        return jsonify({
+            "status": "error",
+            "message": "경로 추적 중 오류가 발생했습니다.",
+            "error_type": type(exc).__name__
+        }), 500
 
 
 if __name__ == "__main__":

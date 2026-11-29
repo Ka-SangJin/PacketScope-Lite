@@ -40,6 +40,47 @@
             font-size: 24px;
             font-weight: bold;
         }
+
+.chart-card {
+    grid-column: 1 / -1;
+}
+
+.chart-legend {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 15px;
+    font-size: 14px;
+}
+
+.traffic-chart {
+    width: 100%;
+    height: 260px;
+    background: #0b1220;
+    border-radius: 8px;
+}
+
+.chart-info {
+    font-size: 13px;
+    color: #94a3b8;
+    margin-top: 12px;
+}
+
+
+.detail {
+    margin-top: 10px;
+    color: #94a3b8;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.status-success {
+    color: #34d399;
+}
+
+.status-failed {
+    color: #fb7185;
+}
+
     </style>
 </head>
 <body>
@@ -52,20 +93,136 @@
             <div class="value" id="network-status">Loading...</div>
         </div>
 
-        <div class="card">
-            <h3>RTT</h3>
-            <div class="value">-- ms</div>
-        </div>
+        
+<div class="card">
+    <h3>RTT (1.1.1.1)</h3>
+    <div class="value" id="rtt-value">-- ms</div>
+</div>
 
-        <div class="card">
-            <h3>Packet Loss</h3>
-            <div class="value">-- %</div>
-        </div>
+<div class="card">
+    <h3>Jitter (1.1.1.1)</h3>
+    <div class="value" id="jitter-value">-- ms</div>
+</div>
 
-        <div class="card">
-            <h3>TCP Retransmissions</h3>
-            <div class="value">--</div>
-        </div>
+<div class="card">
+    <h3>Packet Loss (1.1.1.1)</h3>
+    <div class="value" id="packet-loss-value">-- %</div>
+</div>
+
+
+        
+<div class="card">
+    <h3>TCP Retransmissions</h3>
+    <div class="value" id="tcp-retransmissions">--</div>
+</div>
+
+
+<div class="card">
+    <h3>Upload Speed</h3>
+    <div class="value" id="tx-rate">-- Kbps</div>
+</div>
+
+<div class="card">
+    <h3>Download Speed</h3>
+    <div class="value" id="rx-rate">-- Kbps</div>
+</div>
+
+
+<div class="card chart-card">
+    <h3>Network Traffic History</h3>
+
+    <div class="chart-legend">
+        <span style="color: #38bdf8;">● Upload</span>
+        <span style="color: #34d399;">● Download</span>
+
+<div class="card">
+    <h3>DNS Resolution</h3>
+    <div class="value" id="dns-status">Checking...</div>
+    <div class="detail" id="dns-detail">
+        example.com
+    </div>
+</div>
+
+<div class="card">
+    <h3>TCP Connection</h3>
+    <div class="value" id="tcp-status">Checking...</div>
+    <div class="detail" id="tcp-detail">
+        Port 443
+    </div>
+</div>
+
+<div class="card">
+    <h3>HTTPS Connection</h3>
+    <div class="value" id="https-status">Checking...</div>
+    <div class="detail" id="https-detail">
+        example.com
+    </div>
+</div>
+
+    </div>
+
+    <svg
+        class="traffic-chart"
+        viewBox="0 0 800 260"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Upload and download traffic history"
+    >
+        <!-- 배경 격자 -->
+        <line x1="40" y1="30" x2="780" y2="30"
+              stroke="#334155" stroke-dasharray="4 4"/>
+
+        <line x1="40" y1="125" x2="780" y2="125"
+              stroke="#334155" stroke-dasharray="4 4"/>
+
+        <line x1="40" y1="220" x2="780" y2="220"
+              stroke="#64748b"/>
+
+        <!-- Y축 최대값 -->
+        <text id="chart-max" x="45" y="20"
+              fill="#94a3b8" font-size="13">
+            -- Kbps
+        </text>
+
+        <text x="45" y="240"
+              fill="#94a3b8" font-size="13">
+            0 Kbps
+        </text>
+
+        <!-- 업로드 선 -->
+        <polyline
+            id="upload-line"
+            fill="none"
+            stroke="#38bdf8"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+        />
+
+        <!-- 다운로드 선 -->
+        <polyline
+            id="download-line"
+            fill="none"
+            stroke="#34d399"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+        />
+
+        <!-- 최신 데이터 위치 -->
+        <circle id="upload-dot" r="4"
+                fill="#38bdf8" visibility="hidden"/>
+
+        <circle id="download-dot" r="4"
+                fill="#34d399" visibility="hidden"/>
+    </svg>
+
+    <p class="chart-info" id="chart-info">
+        Waiting for traffic data...
+    </p>
+</div>
+
+
     </div>
 
 <script>
@@ -101,7 +258,324 @@
         }
     }
 
-    loadNetworkStatus();
+async function loadLatencyStatus() {
+    const rttElement = document.getElementById("rtt-value");
+    const jitterElement = document.getElementById("jitter-value");
+    const lossElement = document.getElementById("packet-loss-value");
+
+    try {
+        const response = await fetch("/api/latency");
+
+        if (!response.ok) {
+            throw new Error("Latency API request failed");
+        }
+
+        const data = await response.json();
+
+        // 외부 서버 1.1.1.1 측정 결과 선택
+        const result = data.results.find(
+            item => item.host === "1.1.1.1"
+        );
+
+        if (!result) {
+            throw new Error("Latency result not found");
+        }
+
+        rttElement.textContent =
+            result.avg_rtt_ms !== null
+                ? `${result.avg_rtt_ms} ms`
+                : "N/A";
+
+        jitterElement.textContent =
+            result.jitter_ms !== null
+                ? `${result.jitter_ms} ms`
+                : "N/A";
+
+        lossElement.textContent =
+            `${result.packet_loss_percent} %`;
+
+    } catch (error) {
+        console.error("Latency error:", error);
+
+        rttElement.textContent = "Error";
+        jitterElement.textContent = "Error";
+        lossElement.textContent = "Error";
+    }
+}
+
+function formatBitRate(bytesPerSecond) {
+    const bps = bytesPerSecond * 8;
+
+    if (!Number.isFinite(bps)) {
+        return "--";
+    }
+
+    if (bps >= 1000000) {
+        return `${(bps / 1000000).toFixed(2)} Mbps`;
+    }
+
+    return `${(bps / 1000).toFixed(2)} Kbps`;
+}
+
+// 최근 30개 측정 결과 저장
+const trafficHistory = [];
+let lastChartCapture = null;
+
+function drawTrafficChart() {
+    if (trafficHistory.length === 0) {
+        return;
+    }
+
+    const maxRate = Math.max(
+        1,
+        ...trafficHistory.map(p => p.tx),
+        ...trafficHistory.map(p => p.rx)
+    );
+
+    // 그래프 위쪽에 여유 공간 확보
+    const yMax = maxRate * 1.2;
+
+    const getX = i => {
+        if (trafficHistory.length === 1) {
+            return 40;
+        }
+
+        return 40 + i * 740 / (trafficHistory.length - 1);
+    };
+
+    const getY = value => {
+        return 220 - (value / yMax) * 190;
+    };
+
+    function drawLine(lineId, dotId, field) {
+        const points = trafficHistory.map((item, i) => {
+            return `${getX(i)},${getY(item[field])}`;
+        }).join(" ");
+
+        document.getElementById(lineId)
+            .setAttribute("points", points);
+
+        const latestIndex = trafficHistory.length - 1;
+        const latest = trafficHistory[latestIndex];
+
+        const dot = document.getElementById(dotId);
+
+        dot.setAttribute("cx", getX(latestIndex));
+        dot.setAttribute("cy", getY(latest[field]));
+        dot.setAttribute("visibility", "visible");
+    }
+
+    drawLine("upload-line", "upload-dot", "tx");
+    drawLine("download-line", "download-dot", "rx");
+
+    document.getElementById("chart-max").textContent =
+        `${yMax.toFixed(2)} Kbps`;
+
+    document.getElementById("chart-info").textContent =
+        `Recorded ${trafficHistory.length} samples · ` +
+        `Each sample is a 10-second average`;
+}
+
+
+async function loadPacketStatus() {
+    const retransmissionElement =
+        document.getElementById("tcp-retransmissions");
+
+    const txElement =
+        document.getElementById("tx-rate");
+
+    const rxElement =
+        document.getElementById("rx-rate");
+
+    try {
+        const response = await fetch(
+            "/api/packets/latest",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("Packet API request failed");
+        }
+
+        const data = await response.json();
+
+        if (data.status === "collecting") {
+            retransmissionElement.textContent = "Collecting...";
+            txElement.textContent = "Collecting...";
+            rxElement.textContent = "Collecting...";
+            return;
+        }
+
+        if (data.status !== "ok" || !data.capture) {
+            throw new Error("Capture data unavailable");
+        }
+
+        const capture = data.capture;
+
+        retransmissionElement.textContent =
+            capture.tcp_retransmission
+                .suspected_retransmissions;
+
+        txElement.textContent = formatBitRate(
+            capture.traffic_bytes_per_sec.TX
+        );
+
+        rxElement.textContent = formatBitRate(
+            capture.traffic_bytes_per_sec.RX
+        );
+
+// 새로운 측정 결과가 도착했을 때만 그래프 갱신
+if (
+    data.updated_at &&
+    data.updated_at !== lastChartCapture
+) {
+    const txKbps =
+        capture.traffic_bytes_per_sec.TX * 8 / 1000;
+
+    const rxKbps =
+        capture.traffic_bytes_per_sec.RX * 8 / 1000;
+
+    if (
+        Number.isFinite(txKbps) &&
+        Number.isFinite(rxKbps)
+    ) {
+        lastChartCapture = data.updated_at;
+
+        trafficHistory.push({
+            tx: txKbps,
+            rx: rxKbps
+        });
+
+        // 최대 30개만 유지
+        if (trafficHistory.length > 30) {
+            trafficHistory.shift();
+        }
+
+        drawTrafficChart();
+    }
+}
+
+
+    } catch (error) {
+        console.error("Packet status error:", error);
+
+        retransmissionElement.textContent = "Error";
+        txElement.textContent = "Error";
+        rxElement.textContent = "Error";
+    }
+}
+
+async function loadConnectivityStatus() {
+    const checks = ["dns", "tcp", "https"];
+
+    function updateCard(name, result, successText, detailFn) {
+        const statusElement =
+            document.getElementById(`${name}-status`);
+
+        const detailElement =
+            document.getElementById(`${name}-detail`);
+
+        const success = result?.status === "success";
+
+        statusElement.textContent =
+            success ? successText : "Failed";
+
+        statusElement.classList.toggle(
+            "status-success", success
+        );
+
+        statusElement.classList.toggle(
+            "status-failed", !success
+        );
+
+        detailElement.textContent = success
+            ? detailFn(result)
+            : (result?.error || "Connection check failed");
+    }
+
+    try {
+        const response = await fetch(
+            "/api/connectivity",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("Connectivity API failed");
+        }
+
+        const data = await response.json();
+
+        updateCard(
+            "dns",
+            data.dns,
+            "Resolved",
+            item =>
+                `${item.resolution_time_ms} ms · ` +
+                `${item.resolved_ips?.[0] || "IP unavailable"}`
+        );
+
+        updateCard(
+            "tcp",
+            data.tcp,
+            "Connected",
+            item =>
+                `${item.connect_time_ms} ms · ` +
+                `Port ${item.port}`
+        );
+
+        updateCard(
+            "https",
+            data.https,
+            "Secure",
+            item =>
+                `${item.total_time_ms} ms · ` +
+                `HTTP ${item.http_status_code} · ` +
+                `${item.tls_version}`
+        );
+
+    } catch (error) {
+        console.error("Connectivity error:", error);
+
+        checks.forEach(name => {
+            document.getElementById(
+                `${name}-status`
+            ).textContent = "Error";
+
+            document.getElementById(
+                `${name}-detail`
+            ).textContent = "API unavailable";
+        });
+    }
+}
+
+
+loadNetworkStatus();
+loadPacketStatus();
+
+// 네트워크 정보는 10초마다 확인
+setInterval(loadNetworkStatus, 10000);
+
+// 패킷 분석 결과는 3초마다 조회
+setInterval(loadPacketStatus, 3000);
+
+// RTT, Jitter, 패킷 손실률은 측정 완료 후
+// 10초가 지나면 다시 측정
+async function startLatencyMonitoring() {
+    while (true) {
+        await loadLatencyStatus();
+
+        await new Promise(resolve =>
+            setTimeout(resolve, 10000)
+        );
+    }
+}
+
+startLatencyMonitoring();
+// 연결 진단 즉시 실행
+loadConnectivityStatus();
+
+// 30초마다 DNS, TCP, HTTPS 상태 재검사
+setInterval(loadConnectivityStatus, 30000);
 </script>
 
 </body>

@@ -5,6 +5,7 @@ from diagnostics.connectivity import check_dns, check_tcp, check_https
 from agent.packet_capture import capture_packets
 from pathlib import Path
 from flask import send_from_directory
+from agent.live_capture import get_latest_capture
 
 app = Flask(__name__)
 
@@ -126,6 +127,11 @@ def packets():
             "message": "패킷 수집 중 오류가 발생했습니다.",
             "error_type": type(exc).__name__
         }), 500
+
+
+@app.get("/api/packets/latest")
+def latest_packets():
+    return jsonify(get_latest_capture())
 
 
 if __name__ == "__main__":

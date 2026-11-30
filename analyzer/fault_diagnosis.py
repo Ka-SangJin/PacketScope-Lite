@@ -44,24 +44,113 @@ def analyze_network(latency_data, connectivity_data):
             "possible_cause": cause,
             "recommendation": recommendation
         })
-
+    
+    
     # 1. DNS 진단
     if dns is not None and not dns_ok:
+        error = str(dns.get("error") or "")
+        cross_check = connectivity_data.get("dns_cross_check")
+
+        # 대상 도메인은 실패했지만 비교 도메인은 성공
+        if (
+            cross_check is not None
+            and cross_check.get("status") == "success"
+        ):
+            cause = (
+                "대상 도메인의 DNS 조회에 실패했지만, "
+                "비교 도메인의 DNS 조회는 성공했습니다. "
+                "특정 도메인 문제 또는 일시적인 조회 실패 가능성이 있습니다."
+            )
+
+            recommendation = (
+                "대상 도메인의 철자와 존재 여부를 확인하세요. "
+                "다른 정상 도메인이 조회되므로 "
+                "DNS 서버 전체 장애로 단정하지 마세요."
+            )
+
+        # 대상 도메인과 비교 도메인 모두 실패
+        elif cross_check is not None:
+            cause = (
+                "대상 도메인과 비교 도메인 모두 "
+                "DNS 조회에 실패했습니다. "
+                "DNS 서버, 설정 또는 네트워크 문제 가능성이 있습니다."
+            )
+
+            recommendation = (
+                "DNS 서버 주소와 네트워크 연결을 확인하고, "
+                "다른 DNS 서버에서도 조회를 테스트하세요."
+            )
+
+        # 교차 검사 결과가 없는 기존 방식
+        elif "11001" in error:
+            cause = (
+                "도메인 이름을 IP 주소로 해석하지 못했습니다. "
+                "도메인 이름이 잘못되었거나 존재하지 않을 수 있습니다."
+            )
+
+            recommendation = (
+                "도메인 철자와 등록 여부를 확인하고, "
+                "다른 정상 도메인의 DNS 조회 결과와 비교하세요."
+            )
+
+        else:
+            cause = "대상 도메인의 DNS 조회에 실패했습니다."
+
+            recommendation = (
+                "DNS 서버 설정과 다른 도메인의 "
+                "조회 결과를 확인하세요."
+            )
+
         add_finding(
             "DNS_FAILURE",
             "warning",
-            "대상 도메인의 DNS 조회에 실패했습니다.",
-            "DNS 서버 설정과 다른 도메인의 조회 결과를 확인하세요."
+            cause,
+            recommendation
         )
 
+
+    
     # 2. TCP 진단
     if tcp is not None and not tcp_ok:
+        error = str(tcp.get("error") or "")
+        error_lower = error.lower()
+
+        if (
+            "10061" in error
+            or "refused" in error_lower
+            or "연결을 거부" in error
+        ):
+            cause = "대상 IP와 포트에서 TCP 연결이 거부되었습니다."
+            recommendation = (
+                "해당 포트에서 서비스가 실행 중인지 확인하고, "
+                "방화벽의 연결 거부 정책도 점검하세요."
+            )
+
+        elif (
+            "timed out" in error_lower
+            or "timeout" in error_lower
+            or "10060" in error
+        ):
+            cause = "TCP 연결 시도가 제한 시간 내에 완료되지 않았습니다."
+            recommendation = (
+                "서버 응답 여부, 방화벽의 패킷 차단, "
+                "네트워크 경로를 확인하세요."
+            )
+
+        else:
+            cause = "대상 IP의 TCP 포트 연결에 실패했습니다."
+            recommendation = (
+                "서버 상태, 포트, 방화벽 및 "
+                "네트워크 경로를 확인하세요."
+            )
+
         add_finding(
             "TCP_FAILURE",
             "warning",
-            "대상 IP의 TCP 포트 연결에 실패했습니다.",
-            "서버 상태, 포트, 방화벽 및 네트워크 경로를 확인하세요."
+            cause,
+            recommendation
         )
+
 
     # 3. HTTPS 진단
     if https is not None and not https_ok:

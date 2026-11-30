@@ -150,6 +150,131 @@ class TestFaultDiagnosis(unittest.TestCase):
             result["overall_status"], "unknown"
         )
 
+    # 9. DNS 이름 해석 실패 원인 구분
+    def test_dns_name_not_found_detail(self):
+        self.connectivity["dns"] = {
+            "status": "failed",
+            "error": "[Errno 11001] getaddrinfo failed"
+        }
+
+        result = analyze_network(
+            self.latency, self.connectivity
+        )
+
+        finding = result["findings"][0]
+
+        self.assertEqual(finding["code"], "DNS_FAILURE")
+        self.assertIn(
+            "도메인 이름을 IP 주소로 해석하지 못했습니다",
+            finding["possible_cause"]
+        )
+
+    # 10. TCP 연결 거부 원인 구분
+    def test_tcp_connection_refused_detail(self):
+        self.connectivity["tcp"] = {
+            "status": "failed",
+            "error": "[WinError 10061] 연결을 거부했습니다"
+        }
+
+        result = analyze_network(
+            self.latency, self.connectivity
+        )
+
+        finding = result["findings"][0]
+
+        self.assertEqual(finding["code"], "TCP_FAILURE")
+        self.assertIn(
+            "연결이 거부되었습니다",
+            finding["possible_cause"]
+        )
+
+    # 11. TCP 연결 시간 초과 원인 구분
+    def test_tcp_connection_timeout_detail(self):
+        self.connectivity["tcp"] = {
+            "status": "failed",
+            "error": "Connection timed out"
+        }
+
+        result = analyze_network(
+            self.latency, self.connectivity
+        )
+
+        finding = result["findings"][0]
+
+        self.assertEqual(finding["code"], "TCP_FAILURE")
+        self.assertIn(
+            "제한 시간 내에 완료되지 않았습니다",
+            finding["possible_cause"]
+        )
+
+    # 12. 대상 DNS 실패, 교차 검사 성공
+    def test_dns_cross_check_success(self):
+        self.connectivity["dns"] = {
+            "status": "failed",
+            "error": "[Errno 11001] getaddrinfo failed"
+        }
+
+        self.connectivity["dns_cross_check"] = {
+            "status": "success",
+            "resolved_ips": ["192.0.2.10"]
+        }
+
+        result = analyze_network(
+            self.latency,
+            self.connectivity
+        )
+
+        finding = result["findings"][0]
+
+        self.assertEqual(
+            finding["code"],
+            "DNS_FAILURE"
+        )
+
+        self.assertIn(
+            "비교 도메인의 DNS 조회는 성공했습니다",
+            finding["possible_cause"]
+        )
+
+        self.assertIn(
+            "DNS 서버 전체 장애로 단정하지 마세요",
+            finding["recommendation"]
+        )
+
+    # 13. 대상 DNS 실패, 교차 검사도 실패
+    def test_dns_cross_check_failure(self):
+        self.connectivity["dns"] = {
+            "status": "failed",
+            "error": "[Errno 11001] getaddrinfo failed"
+        }
+
+        self.connectivity["dns_cross_check"] = {
+            "status": "failed",
+            "error": "DNS lookup failed"
+        }
+
+        result = analyze_network(
+            self.latency,
+            self.connectivity
+        )
+
+        finding = result["findings"][0]
+
+        self.assertEqual(
+            finding["code"],
+            "DNS_FAILURE"
+        )
+
+        self.assertIn(
+            "모두 DNS 조회에 실패했습니다",
+            finding["possible_cause"]
+        )
+
+        self.assertIn(
+            "DNS 서버 주소",
+            finding["recommendation"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

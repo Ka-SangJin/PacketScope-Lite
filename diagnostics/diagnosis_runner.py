@@ -13,7 +13,7 @@ from diagnostics.connectivity import (
 from analyzer.fault_diagnosis import analyze_network
 
 
-def run_network_diagnosis():
+def run_network_diagnosis(domain="example.com"):
     # 1. 실제 네트워크 인터페이스 확인
     interfaces = get_network_interfaces()
 
@@ -60,13 +60,19 @@ def run_network_diagnosis():
         "results": ping_results
     }
 
+    
     # 3. DNS / TCP / HTTPS 검사
-    domain = "example.com"
-
     dns_result = check_dns(domain)
+
+    # 기본 DNS 조회 실패 시 다른 정상 도메인으로 교차 검사
+    dns_cross_check = None
+
+    if dns_result["status"] != "success":
+        dns_cross_check = check_dns("example.org")
 
     tcp_result = None
     https_result = None
+
 
     if (
         dns_result["status"] == "success"
@@ -85,12 +91,15 @@ def run_network_diagnosis():
             timeout=5
         )
 
+    
     connectivity_data = {
         "domain": domain,
         "dns": dns_result,
+        "dns_cross_check": dns_cross_check,
         "tcp": tcp_result,
         "https": https_result
     }
+
 
     # 4. 실제 측정 결과를 장애 진단 엔진에 전달
     diagnosis = analyze_network(

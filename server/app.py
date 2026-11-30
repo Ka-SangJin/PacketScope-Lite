@@ -8,6 +8,7 @@ from flask import send_from_directory
 from agent.live_capture import get_latest_capture
 from diagnostics.traceroute import run_traceroute
 from analyzer.route_analysis import analyze_route
+from diagnostics.diagnosis_runner import run_network_diagnosis
 
 app = Flask(__name__)
 
@@ -158,6 +159,22 @@ def traceroute():
         return jsonify({
             "status": "error",
             "message": "경로 추적 중 오류가 발생했습니다.",
+            "error_type": type(exc).__name__
+        }), 500
+
+
+@app.get("/api/diagnosis")
+def diagnosis():
+    try:
+        result = run_network_diagnosis()
+        return jsonify(result)
+
+    except Exception as exc:
+        app.logger.exception("Network diagnosis failed")
+
+        return jsonify({
+            "status": "error",
+            "message": "네트워크 진단 중 오류가 발생했습니다.",
             "error_type": type(exc).__name__
         }), 500
 
